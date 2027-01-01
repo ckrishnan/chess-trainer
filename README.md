@@ -24,6 +24,8 @@ Built for a family pool of chess.com accounts:
    win, and shows the best move plus its main line. Missed positions come back later in the session.
    An **evaluation bar** sits next to the board: before your move it shows the stored analysis (the same number as
    the prompt), and once you move it shows the fresh evaluation of the position you left behind.
+   **Evaluations always read from White's point of view** — `+` means White is better, `−` means Black is better —
+   so a 2.5 advantage for Black is shown as `−2.5` in the bar, the prompt and the lists alike.
    **You can draw arrows** while you think. On a computer, hold the right mouse button and drag from square to
    square — a translucent arrow follows the cursor, like on lichess — and right-click a square to clear them. On a
    phone, press *Draw arrows* and tap the start then the end square (tap an arrow again to remove it, *Clear arrows*

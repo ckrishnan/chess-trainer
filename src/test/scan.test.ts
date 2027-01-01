@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { parsePgn } from '../analysis/pgn'
 import { analysisStamp, analyzeGame, needsAnalysis, type Evaluator } from '../analysis/scan'
-import { DEFAULT_SETTINGS, type GameRecord, type PositionEval } from '../analysis/types'
+import { DEFAULT_SETTINGS, formatCp, toWhitePov, type GameRecord, type PositionEval } from '../analysis/types'
 
 const BLUNDER_PGN = '[White "me"]\n[Black "rival"]\n[Result "0-1"]\n\n1. e4 e5 2. Qh5 Nc6 3. Bc4 g6 0-1'
 const ENDGAME_PGN =
@@ -122,6 +122,15 @@ describe('analyzeGame', () => {
     expect(blunders).toHaveLength(1)
     expect(blunders[0].color).toBe('black')
     expect(blunders[0].ply).toBe(1)
+  })
+})
+
+describe('evaluation display', () => {
+  it('always reads from White’s point of view', () => {
+    // A 2.5 advantage for Black is shown as −2.5, for White as +2.5.
+    expect(formatCp(toWhitePov(250, 'black'))).toBe('−2.5')
+    expect(formatCp(toWhitePov(250, 'white'))).toBe('+2.5')
+    expect(toWhitePov(-150, 'black')).toBe(150)
   })
 })
 

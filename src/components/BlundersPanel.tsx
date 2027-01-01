@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { formatCp, type Blunder } from '../analysis/types'
+import { formatCp, toWhitePov, type Blunder } from '../analysis/types'
 import { useAppState } from '../state/store'
 import { BlunderDrill } from './BlunderDrill'
 import { formatDate } from './format'
@@ -64,7 +64,8 @@ export function BlundersPanel() {
                 Move {blunder.moveNumber} · {blunder.color === 'white' ? 'White' : 'Black'}
               </strong>
               <span className="eval-swing">
-                {formatCp(blunder.cpBefore)} → {formatCp(blunder.cpAfter)}
+                {formatCp(toWhitePov(blunder.cpBefore, blunder.color))} →{' '}
+                {formatCp(toWhitePov(blunder.cpAfter, blunder.color))}
               </span>
             </div>
             <p className="hint">

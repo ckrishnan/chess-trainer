@@ -1,7 +1,7 @@
 import { Chess } from 'chess.js'
 import { useEffect, useRef, useState } from 'react'
 import { ELO_CHOICES } from '../analysis/strength'
-import { evalToCp, formatCp, type Endgame } from '../analysis/types'
+import { evalToCp, formatCp, toWhitePov, type Endgame } from '../analysis/types'
 import { getEngine, recordEndgameResult, setTrainerElo } from '../state/actions'
 import { useAppState } from '../state/store'
 import { Board } from './Board'
@@ -146,7 +146,8 @@ export function EndgameDrill({ endgame, onExit }: EndgameDrillProps) {
           ← Back
         </button>
         <span>
-          {endgame.material} · you were {endgame.color === 'white' ? 'White' : 'Black'} ({formatCp(endgame.cp)})
+          {endgame.material} · you were {endgame.color === 'white' ? 'White' : 'Black'} (eval{' '}
+          {formatCp(toWhitePov(endgame.cp, endgame.color))})
         </span>
       </header>
 

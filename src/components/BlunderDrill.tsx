@@ -1,6 +1,6 @@
 import { Chess } from 'chess.js'
 import { useState } from 'react'
-import { evalToCp, formatCp, type Blunder } from '../analysis/types'
+import { evalToCp, formatCp, toWhitePov, type Blunder } from '../analysis/types'
 import { getEngine, recordBlunderResult } from '../state/actions'
 import { useAppState } from '../state/store'
 import { Board } from './Board'
@@ -101,14 +101,13 @@ export function BlunderDrill({ items, onExit }: BlunderDrillProps) {
 
   const showAnswer = phase === 'correct' || phase === 'wrong' || phase === 'revealed'
 
-  // The bar always speaks from White's point of view; stored evals are from the user's.
-  const userSign = current.color === 'white' ? 1 : -1
+  // Everything on screen speaks from White's point of view; stored evals are from the player's.
   const barCp =
     phase === 'checking' || phase === 'correct' || phase === 'wrong'
       ? resultCp === null
         ? null
-        : resultCp * userSign
-      : current.cpBefore * userSign
+        : toWhitePov(resultCp, current.color)
+      : toWhitePov(current.cpBefore, current.color)
 
   return (
     <div className="drill">
@@ -122,8 +121,8 @@ export function BlunderDrill({ items, onExit }: BlunderDrillProps) {
       </header>
 
       <p className="drill-prompt">
-        Move {current.moveNumber} ({current.color}) — you were <strong>{formatCp(current.cpBefore)}</strong>. Find a move that
-        keeps you winning.
+        Move {current.moveNumber} ({current.color}) — you were winning, evaluation{' '}
+        <strong>{formatCp(toWhitePov(current.cpBefore, current.color))}</strong>. Find a move that keeps your advantage.
       </p>
 
       <Board
@@ -141,17 +140,20 @@ export function BlunderDrill({ items, onExit }: BlunderDrillProps) {
         <div className={`card ${phase === 'correct' ? 'good' : phase === 'wrong' ? 'bad' : ''}`}>
           {phase === 'correct' && (
             <p>
-              ✓ <strong>{playedSan}</strong> keeps the win ({formatCp(resultCp ?? current.cpBefore)}).
+              ✓ <strong>{playedSan}</strong> keeps your advantage — evaluation{' '}
+              {formatCp(toWhitePov(resultCp ?? current.cpBefore, current.color))}.
             </p>
           )}
           {phase === 'wrong' && (
             <p>
-              ✗ <strong>{playedSan}</strong> drops you to {formatCp(resultCp ?? 0)}. Best was <strong>{current.best.san}</strong>.
+              ✗ <strong>{playedSan}</strong> throws the win away — evaluation{' '}
+              {formatCp(toWhitePov(resultCp ?? 0, current.color))}. Best was <strong>{current.best.san}</strong>.
             </p>
           )}
           {phase === 'revealed' && (
             <p>
-              Best move: <strong>{current.best.san}</strong> ({formatCp(current.cpBefore)})
+              Best move: <strong>{current.best.san}</strong> — evaluation{' '}
+              {formatCp(toWhitePov(current.cpBefore, current.color))}
             </p>
           )}
           {current.pv.length > 1 && <p className="hint">Main line: {current.pv.slice(0, 6).join(' ')}</p>}

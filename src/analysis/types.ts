@@ -121,6 +121,14 @@ export function evalToCp(e: Pick<PositionEval, 'cp' | 'mate'>): number {
   return 0
 }
 
+/**
+ * Evaluations are always displayed from White's point of view: "+" means White is
+ * better, "−" means Black is better. Stored evals are from the player's point of view.
+ */
+export function toWhitePov(cp: number, color: Color): number {
+  return color === 'white' ? cp : -cp
+}
+
 export function formatCp(cp: number): string {
   if (Math.abs(cp) >= MATE_SCORE) {
     const plies = Math.max(1, Math.round((MATE_SCORE - Math.abs(cp)) / 100))

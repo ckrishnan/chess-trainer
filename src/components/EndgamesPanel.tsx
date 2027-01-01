@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { formatCp, type Endgame } from '../analysis/types'
+import { formatCp, toWhitePov, type Endgame } from '../analysis/types'
 import { useAppState } from '../state/store'
 import { EndgameDrill } from './EndgameDrill'
 import { formatDate } from './format'
@@ -57,7 +57,7 @@ export function EndgamesPanel() {
           <li key={endgame.id} className="card">
             <div className="row between">
               <strong>{endgame.material}</strong>
-              <span className="eval-swing">{formatCp(endgame.cp)}</span>
+              <span className="eval-swing">{formatCp(toWhitePov(endgame.cp, endgame.color))}</span>
             </div>
             <p className="hint">
               {formatDate(endgame.playedAt)} · {endgame.timeClass} vs {endgame.opponent}
