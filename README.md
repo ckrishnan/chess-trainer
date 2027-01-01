@@ -26,6 +26,8 @@ Built for a family pool of chess.com accounts:
    the prompt), and once you move it shows the fresh evaluation of the position you left behind.
    **Evaluations always read from White's point of view** — `+` means White is better, `−` means Black is better —
    so a 2.5 advantage for Black is shown as `−2.5` in the bar, the prompt and the lists alike.
+   **Tap a piece to see its legal moves** as dots — a ring means that square holds a piece you can capture — then tap
+   the destination (or drag the piece).
    **You can draw arrows** while you think. On a computer, hold the right mouse button and drag from square to
    square — a translucent arrow follows the cursor, like on lichess — and right-click a square to clear them. On a
    phone, press *Draw arrows* and tap the start then the end square (tap an arrow again to remove it, *Clear arrows*

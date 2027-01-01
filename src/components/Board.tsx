@@ -1,6 +1,6 @@
 import { Chess, type Square } from 'chess.js'
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from 'react'
-import { Chessboard } from 'react-chessboard'
+import { Chessboard, type SquareRenderer } from 'react-chessboard'
 import { EvalBar } from './EvalBar'
 
 export interface BoardArrow {
@@ -84,7 +84,7 @@ export function Board({
   const targets = useMemo(() => {
     if (!selected || !canMove) return []
     try {
-      return position.moves({ square: selected as Square, verbose: true }).map((move) => move.to)
+      return position.moves({ square: selected as Square, verbose: true }).map((move) => move.to as string)
     } catch {
       return []
     }
@@ -119,12 +119,20 @@ export function Board({
 
   const squareStyles: Record<string, CSSProperties> = {}
   for (const square of highlight) squareStyles[square] = { background: 'rgba(250, 204, 21, 0.45)' }
-  for (const square of targets) {
-    squareStyles[square] = { ...squareStyles[square], background: 'rgba(74, 222, 128, 0.35)' }
-  }
   if (selected) squareStyles[selected] = { background: 'rgba(56, 189, 248, 0.5)' }
   const arrowAnchor = dragFrom ?? tapStart
   if (arrowAnchor) squareStyles[arrowAnchor] = { background: 'rgba(250, 204, 21, 0.6)' }
+
+  // Legal moves show as dots on empty squares and rings around pieces that can be taken.
+  const renderSquare: SquareRenderer = ({ square, piece, children }) => {
+    const isTarget = targets.includes(square)
+    return (
+      <div className="square-content" style={{ ...squareStyles[square] }}>
+        {children}
+        {isTarget && (piece ? <span className="move-ring" /> : <span className="move-dot" />)}
+      </div>
+    )
+  }
 
   const handleSquareClick = ({ square }: { square: string }) => {
     if (arrowMode) {
@@ -201,6 +209,7 @@ export function Board({
           onMouseOverSquare: handleMouseOver,
           onSquareMouseDown: handleMouseDown,
           onSquareMouseUp: handleMouseUp,
+          squareRenderer: renderSquare,
         }}
           />
         </div>
