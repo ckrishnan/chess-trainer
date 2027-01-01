@@ -251,6 +251,32 @@ export function BlunderDrill({ items, onExit }: BlunderDrillProps) {
         evalCp={barCp}
       />
 
+      {studying && line.length > 1 && (
+        <div className="stepper">
+          <button
+            type="button"
+            className="ghost stepper-btn"
+            aria-label="Previous move"
+            disabled={step === 0}
+            onClick={() => setStep((value) => Math.max(0, value - 1))}
+          >
+            ◀
+          </button>
+          <span className="stepper-label">
+            {step === 0 ? 'The best move' : `Move ${step} of ${line.length - 1}${stepMove ? ` · ${stepMove}` : ''}`}
+          </span>
+          <button
+            type="button"
+            className="ghost stepper-btn"
+            aria-label="Next move"
+            disabled={step >= line.length - 1}
+            onClick={() => setStep((value) => Math.min(line.length - 1, value + 1))}
+          >
+            ▶
+          </button>
+        </div>
+      )}
+
       {phase === 'checking' && <p className="status">Checking your move…</p>}
 
       {phase === 'punished' && (
@@ -306,39 +332,14 @@ export function BlunderDrill({ items, onExit }: BlunderDrillProps) {
           )}
 
           {line.length > 1 && (
-            <div className="line-stepper">
-              <div className="row between">
-                <button
-                  type="button"
-                  className="ghost"
-                  aria-label="Previous move"
-                  disabled={step === 0}
-                  onClick={() => setStep((value) => Math.max(0, value - 1))}
-                >
-                  ◀
-                </button>
-                <span className="hint">
-                  {step === 0 ? 'The best move and what follows' : `After ${stepMove} — move ${step} of ${line.length - 1}`}
+            <p className="line-moves">
+              {line.slice(1).map((item, i) => (
+                <span key={i} className={`line-move ${i === step - 1 ? 'current' : ''}`}>
+                  {labels[i] && <span className="line-number">{labels[i]}</span>}
+                  {item.san}{' '}
                 </span>
-                <button
-                  type="button"
-                  className="ghost"
-                  aria-label="Next move"
-                  disabled={step >= line.length - 1}
-                  onClick={() => setStep((value) => Math.min(line.length - 1, value + 1))}
-                >
-                  ▶
-                </button>
-              </div>
-              <p className="line-moves">
-                {line.slice(1).map((item, i) => (
-                  <span key={i} className={`line-move ${i === step - 1 ? 'current' : ''}`}>
-                    {labels[i] && <span className="line-number">{labels[i]}</span>}
-                    {item.san}{' '}
-                  </span>
-                ))}
-              </p>
-            </div>
+              ))}
+            </p>
           )}
 
           <p className="hint">
