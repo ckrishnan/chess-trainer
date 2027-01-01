@@ -1,6 +1,6 @@
 import { Chess } from 'chess.js'
 import { useEffect, useMemo, useState } from 'react'
-import { buildLine, moveLabels } from '../analysis/pgn'
+import { buildLine, moveLabels, type LinePosition } from '../analysis/pgn'
 import { evalToCp, formatCp, toWhitePov, type Blunder } from '../analysis/types'
 import { getEngine, recordBlunderResult } from '../state/actions'
 import { useAppState } from '../state/store'
@@ -31,28 +31,33 @@ export function BlunderDrill({ items, onExit }: BlunderDrillProps) {
   const [tries, setTries] = useState(0)
   const [playedUci, setPlayedUci] = useState<string | null>(null)
   const [reply, setReply] = useState<{ uci: string; san: string } | null>(null)
+  const [continuation, setContinuation] = useState<{ positions: LinePosition[]; pv: string[] } | null>(null)
   const [step, setStep] = useState(0)
   const [studyCp, setStudyCp] = useState<number | null>(null)
   const [tally, setTally] = useState({ solved: 0, missed: 0 })
 
   const current = queue[index]
-  const line = useMemo(() => {
-    if (!current) return []
-    const pv = (current.pv.length > 0 ? current.pv : [current.best.uci]).slice(0, MAX_LINE_MOVES)
-    return buildLine(current.fenBefore, pv)
-  }, [current])
-
-  const labels = useMemo(
-    () => moveLabels(current?.fenBefore ?? '', Math.max(0, line.length - 1)),
-    [current, line.length],
+  const blunderPv = useMemo(
+    () => (current ? (current.pv.length > 0 ? current.pv : [current.best.uci]).slice(0, MAX_LINE_MOVES) : []),
+    [current],
+  )
+  const blunderLine = useMemo(
+    () => (current ? buildLine(current.fenBefore, blunderPv) : []),
+    [current, blunderPv],
   )
 
+  // After a correct move the board keeps the piece where the player put it and the
+  // continuation plays on from there; after a miss it shows the best line from the puzzle.
   const studying = phase === 'correct' || phase === 'revealed'
-  const boardFen = !current ? '' : studying ? (line[step]?.fen ?? current.fenBefore) : fen
+  const studyPositions = phase === 'correct' ? (continuation?.positions ?? []) : blunderLine
+  const studyPv = phase === 'correct' ? (continuation?.pv ?? []) : blunderPv
+  const studyMoves = studyPositions.slice(1)
+  const studyLabels = moveLabels(studyPositions[0]?.fen ?? current?.fenBefore ?? '', studyMoves.length)
+  const boardFen = !current ? '' : studying ? (studyPositions[step]?.fen ?? fen) : fen
 
   // While stepping through the best line, keep the bar honest with a short search.
   useEffect(() => {
-    if (!studying) return
+    if (!studying || step === 0) return
     let cancelled = false
     const timer = setTimeout(async () => {
       try {
@@ -69,7 +74,7 @@ export function BlunderDrill({ items, onExit }: BlunderDrillProps) {
       cancelled = true
       clearTimeout(timer)
     }
-  }, [boardFen, studying])
+  }, [boardFen, studying, step])
 
   if (!current) {
     return (
@@ -97,6 +102,7 @@ export function BlunderDrill({ items, onExit }: BlunderDrillProps) {
     setPlayedSan(null)
     setPlayedUci(null)
     setReply(null)
+    setContinuation(null)
     setResultCp(null)
     setTries(0)
     setStep(0)
@@ -109,6 +115,7 @@ export function BlunderDrill({ items, onExit }: BlunderDrillProps) {
     setPlayedSan(null)
     setPlayedUci(null)
     setReply(null)
+    setContinuation(null)
     setResultCp(null)
     setFen(current.fenBefore)
     setPhase('ask')
@@ -148,6 +155,9 @@ export function BlunderDrill({ items, onExit }: BlunderDrillProps) {
       setResultCp(cp)
       if (cp >= settings.winThreshold - 25) {
         setStep(0)
+        // Keep playing from the square the player chose.
+        const pvMoves = (analysis.pv ?? '').split(' ').filter(Boolean).slice(0, MAX_LINE_MOVES)
+        setContinuation({ positions: buildLine(probe.fen(), pvMoves), pv: pvMoves })
         setPhase('correct')
         finish(true, false)
         return
@@ -186,6 +196,7 @@ export function BlunderDrill({ items, onExit }: BlunderDrillProps) {
     setPlayedSan(null)
     setPlayedUci(null)
     setReply(null)
+    setContinuation(null)
     setResultCp(null)
     setPhase('revealed')
     finish(false, false)
@@ -200,25 +211,22 @@ export function BlunderDrill({ items, onExit }: BlunderDrillProps) {
   const triesLeft = Math.max(0, MAX_TRIES - tries)
   const opponentName = current.color === 'white' ? 'Black' : 'White'
   const userEval = (cp: number) => formatCp(toWhitePov(cp, current.color))
+  // Step 0 is a position whose evaluation the drill already knows, so the bar matches the text
+  // exactly; deeper steps are searched on demand.
   const barCp = studying
-    ? studyCp
+    ? step === 0
+      ? toWhitePov(phase === 'correct' ? (resultCp ?? current.cpBefore) : current.cpBefore, current.color)
+      : studyCp
     : (phase === 'checking' || phase === 'punished') && resultCp !== null
       ? toWhitePov(resultCp, current.color)
       : toWhitePov(current.cpBefore, current.color)
 
-  const stepMove = studying && step > 0 ? line[step]?.san : null
-  const stepArrow = studying ? (line[step + 1]?.san ? line[step] : null) : null
-  const arrowUci = studying
-    ? (current.pv.length > 0 ? current.pv : [current.best.uci]).slice(0, MAX_LINE_MOVES)[step]
-    : undefined
+  const stepMove = studying && step > 0 ? (studyPositions[step]?.san ?? null) : null
+  const arrowUci = studying ? studyPv[step] : undefined
   const arrowOf = (uci: string | undefined, color?: string) =>
     uci ? [{ from: uci.slice(0, 2), to: uci.slice(2, 4), ...(color ? { color } : {}) }] : []
   const arrows =
-    phase === 'punished' && reply
-      ? arrowOf(reply.uci, 'rgba(239, 68, 68, 0.9)')
-      : stepArrow && arrowUci
-        ? arrowOf(arrowUci)
-        : []
+    phase === 'punished' && reply ? arrowOf(reply.uci, 'rgba(239, 68, 68, 0.9)') : arrowUci ? arrowOf(arrowUci) : []
   const highlightSquares =
     phase === 'punished' && playedUci
       ? [playedUci.slice(0, 2), playedUci.slice(2, 4)]
@@ -251,7 +259,7 @@ export function BlunderDrill({ items, onExit }: BlunderDrillProps) {
         evalCp={barCp}
       />
 
-      {studying && line.length > 1 && (
+      {studying && studyMoves.length > 0 && (
         <div className="stepper">
           <button
             type="button"
@@ -263,14 +271,18 @@ export function BlunderDrill({ items, onExit }: BlunderDrillProps) {
             ◀
           </button>
           <span className="stepper-label">
-            {step === 0 ? 'The best move' : `Move ${step} of ${line.length - 1}${stepMove ? ` · ${stepMove}` : ''}`}
+            {step === 0
+              ? phase === 'correct'
+                ? 'Your move — now the continuation'
+                : 'The best move'
+              : `Move ${step} of ${studyMoves.length}${stepMove ? ` · ${stepMove}` : ''}`}
           </span>
           <button
             type="button"
             className="ghost stepper-btn"
             aria-label="Next move"
-            disabled={step >= line.length - 1}
-            onClick={() => setStep((value) => Math.min(line.length - 1, value + 1))}
+            disabled={step >= studyMoves.length}
+            onClick={() => setStep((value) => Math.min(studyMoves.length, value + 1))}
           >
             ▶
           </button>
@@ -331,11 +343,11 @@ export function BlunderDrill({ items, onExit }: BlunderDrillProps) {
             </p>
           )}
 
-          {line.length > 1 && (
+          {studyMoves.length > 0 && (
             <p className="line-moves">
-              {line.slice(1).map((item, i) => (
+              {studyMoves.map((item, i) => (
                 <span key={i} className={`line-move ${i === step - 1 ? 'current' : ''}`}>
-                  {labels[i] && <span className="line-number">{labels[i]}</span>}
+                  {studyLabels[i] && <span className="line-number">{studyLabels[i]}</span>}
                   {item.san}{' '}
                 </span>
               ))}
