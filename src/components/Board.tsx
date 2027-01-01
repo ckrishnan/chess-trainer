@@ -1,5 +1,5 @@
 import { Chess, type Square } from 'chess.js'
-import { useMemo, useState, type CSSProperties } from 'react'
+import { useMemo, useState, type CSSProperties, type MouseEvent } from 'react'
 import { Chessboard } from 'react-chessboard'
 
 export interface BoardArrow {
@@ -12,31 +12,70 @@ interface BoardProps {
   fen: string
   orientation?: 'white' | 'black'
   interactive?: boolean
+  /** Arrows owned by the app, e.g. the engine's best move. */
   arrows?: BoardArrow[]
   highlight?: string[]
+  allowArrows?: boolean
   onMove?: (uci: string) => void
 }
 
+const ENGINE_ARROW_COLOR = 'rgba(56, 189, 248, 0.85)'
+const USER_ARROW_COLOR = 'rgba(250, 204, 21, 0.9)'
+
 /**
- * Board wrapper adding tap-to-move on top of react-chessboard's drag and drop,
- * which matters a lot on a phone.
+ * Board wrapper adding tap-to-move and user-drawn arrows on top of
+ * react-chessboard. Arrows can be drawn with a right-button drag (mouse) or in
+ * "draw arrows" mode with two taps (works on a phone).
  */
-export function Board({ fen, orientation = 'white', interactive = true, arrows = [], highlight = [], onMove }: BoardProps) {
+export function Board({
+  fen,
+  orientation = 'white',
+  interactive = true,
+  arrows = [],
+  highlight = [],
+  allowArrows = true,
+  onMove,
+}: BoardProps) {
   const [selected, setSelected] = useState<string | null>(null)
+  const [arrowMode, setArrowMode] = useState(false)
+  const [arrowStart, setArrowStart] = useState<string | null>(null)
+  const [userArrows, setUserArrows] = useState<BoardArrow[]>([])
+  const [shownFen, setShownFen] = useState(fen)
+
+  // A new position means a fresh start; keep the drawing mode, drop what was drawn.
+  if (shownFen !== fen) {
+    setShownFen(fen)
+    setSelected(null)
+    setArrowStart(null)
+    setUserArrows([])
+  }
 
   const position = useMemo(() => new Chess(fen), [fen])
+  const canMove = interactive && !arrowMode
 
   const targets = useMemo(() => {
-    if (!selected) return []
+    if (!selected || !canMove) return []
     try {
       return position.moves({ square: selected as Square, verbose: true }).map((move) => move.to)
     } catch {
       return []
     }
-  }, [position, selected])
+  }, [position, selected, canMove])
+
+  const toggleArrow = (from: string, to: string) => {
+    if (from === to) {
+      setUserArrows([])
+      return
+    }
+    setUserArrows((list) =>
+      list.some((arrow) => arrow.from === from && arrow.to === to)
+        ? list.filter((arrow) => !(arrow.from === from && arrow.to === to))
+        : [...list, { from, to }],
+    )
+  }
 
   const tryMove = (from: string, to: string): boolean => {
-    if (!onMove || !interactive) return false
+    if (!onMove || !canMove) return false
     const probe = new Chess(fen)
     try {
       const move = probe.move({ from, to, promotion: 'q' })
@@ -55,15 +94,46 @@ export function Board({ fen, orientation = 'white', interactive = true, arrows =
     squareStyles[square] = { ...squareStyles[square], background: 'rgba(74, 222, 128, 0.35)' }
   }
   if (selected) squareStyles[selected] = { background: 'rgba(56, 189, 248, 0.5)' }
+  if (arrowStart) squareStyles[arrowStart] = { background: 'rgba(250, 204, 21, 0.6)' }
 
   const handleSquareClick = ({ square }: { square: string }) => {
-    if (!interactive || !onMove) return
+    if (arrowMode) {
+      if (!arrowStart) {
+        setArrowStart(square)
+        return
+      }
+      toggleArrow(arrowStart, square)
+      setArrowStart(null)
+      return
+    }
+    if (!canMove || !onMove) return
     if (selected && selected !== square) {
       if (tryMove(selected, square)) return
     }
     const piece = position.get(square as Square)
     setSelected(piece ? square : null)
   }
+
+  const handleMouseDown = ({ square }: { square: string }, event: MouseEvent) => {
+    if (!allowArrows || event.button !== 2) return
+    event.preventDefault()
+    setArrowStart(square)
+  }
+
+  const handleMouseUp = ({ square }: { square: string }, event: MouseEvent) => {
+    if (!allowArrows || event.button !== 2 || !arrowStart) return
+    toggleArrow(arrowStart, square)
+    setArrowStart(null)
+  }
+
+  const boardArrows = [
+    ...arrows.map((arrow) => ({
+      startSquare: arrow.from,
+      endSquare: arrow.to,
+      color: arrow.color ?? ENGINE_ARROW_COLOR,
+    })),
+    ...userArrows.map((arrow) => ({ startSquare: arrow.from, endSquare: arrow.to, color: USER_ARROW_COLOR })),
+  ]
 
   return (
     <div className="board-wrap">
@@ -72,23 +142,48 @@ export function Board({ fen, orientation = 'white', interactive = true, arrows =
           id: 'trainer-board',
           position: fen,
           boardOrientation: orientation,
-          allowDragging: interactive,
+          allowDragging: canMove,
           allowDrawingArrows: false,
           animationDurationInMs: 120,
           showAnimations: true,
           squareStyles,
-          arrows: arrows.map((arrow) => ({
-            startSquare: arrow.from,
-            endSquare: arrow.to,
-            color: arrow.color ?? 'rgba(56, 189, 248, 0.85)',
-          })),
+          arrows: boardArrows,
           boardStyle: { borderRadius: '10px', overflow: 'hidden', width: '100%' },
           darkSquareStyle: { backgroundColor: '#6b7f9e' },
           lightSquareStyle: { backgroundColor: '#dfe6f0' },
           onPieceDrop: ({ sourceSquare, targetSquare }) => (targetSquare ? tryMove(sourceSquare, targetSquare) : false),
           onSquareClick: handleSquareClick,
+          onSquareMouseDown: handleMouseDown,
+          onSquareMouseUp: handleMouseUp,
         }}
       />
+
+      {allowArrows && (
+        <div className="board-tools">
+          <button
+            type="button"
+            className={`chip ${arrowMode ? 'active' : ''}`}
+            aria-pressed={arrowMode}
+            onClick={() => {
+              setArrowMode((on) => !on)
+              setArrowStart(null)
+              setSelected(null)
+            }}
+          >
+            {arrowMode ? 'Drawing arrows — tap to stop' : 'Draw arrows'}
+          </button>
+          {userArrows.length > 0 && (
+            <button type="button" className="chip" onClick={() => setUserArrows([])}>
+              Clear arrows
+            </button>
+          )}
+        </div>
+      )}
+      {arrowMode && (
+        <p className="hint board-hint">
+          Tap the start square, then the end square. Tap a drawn arrow again to remove it.
+        </p>
+      )}
     </div>
   )
 }

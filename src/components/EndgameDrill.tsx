@@ -140,7 +140,6 @@ export function EndgameDrill({ endgame, onExit }: EndgameDrillProps) {
       </div>
 
       <Board
-        key={fen}
         fen={fen}
         orientation={endgame.color}
         interactive={status === 'playing' && userTurn}

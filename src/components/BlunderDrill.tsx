@@ -118,7 +118,6 @@ export function BlunderDrill({ items, onExit }: BlunderDrillProps) {
       </p>
 
       <Board
-        key={fen}
         fen={fen}
         orientation={current.color}
         interactive={phase === 'ask'}

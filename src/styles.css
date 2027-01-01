@@ -298,6 +298,19 @@ a {
   margin: 0 auto;
 }
 
+.board-tools {
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
+
+.board-hint {
+  text-align: center;
+  margin-top: 6px;
+}
+
 /* Bottom navigation */
 .tabbar {
   position: fixed;
