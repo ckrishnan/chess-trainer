@@ -1,6 +1,8 @@
 # Chess Blunder Tracker
 
-A private, phone-first web app (PWA) that reads your recent chess.com games, finds the moments where you were
+**Live app: <https://ckrishnan.github.io/chess-trainer/>**
+
+A phone-first web app (PWA) that reads your recent chess.com games, finds the moments where you were
 winning and one move flipped the game, and turns them into a trainer.
 
 Built for a family pool of chess.com accounts:
@@ -58,7 +60,7 @@ app can ship a pre-analysed cache (see below).
 
 The app is a PWA, so there is no store and no APK:
 
-1. Open the published URL in Chrome on the phone (for example `https://<user>.github.io/<repo>/`).
+1. Open <https://ckrishnan.github.io/chess-trainer/> in Chrome on the phone.
 2. Chrome menu → **Add to Home screen** / **Install app**.
 3. In the app: **Load the pre-analysed family cache** → pick your username → start drilling.
 
