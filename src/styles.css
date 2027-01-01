@@ -450,6 +450,25 @@ a {
   font-size: 0.68rem;
 }
 
+.install-banner {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  margin: 10px 14px 0;
+  padding: 10px 12px;
+  border: 1px solid #24344f;
+  border-radius: 10px;
+  background: var(--panel-2);
+  font-size: 0.85rem;
+}
+
+.install-banner button {
+  padding: 8px 12px;
+  font-size: 0.85rem;
+}
+
 .loading {
   display: grid;
   place-items: center;

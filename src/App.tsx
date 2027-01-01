@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { BlundersPanel } from './components/BlundersPanel'
+import { InstallBanner } from './components/InstallBanner'
 import { EndgamesPanel } from './components/EndgamesPanel'
 import { ScanPanel } from './components/ScanPanel'
 import { SettingsPanel } from './components/SettingsPanel'
@@ -41,6 +42,8 @@ export default function App() {
         {scanning && <span className="scanning">scanning…</span>}
         {state.username && <span className="handle">@{state.username}</span>}
       </header>
+
+      <InstallBanner />
 
       <main>
         {tab === 'scan' && <ScanPanel />}
