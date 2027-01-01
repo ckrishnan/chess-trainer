@@ -12,7 +12,7 @@ interface BlunderDrillProps {
   onExit: () => void
 }
 
-type Phase = 'ask' | 'checking' | 'wrong' | 'correct' | 'revealed'
+type Phase = 'ask' | 'checking' | 'punished' | 'correct' | 'revealed'
 
 /** One attempt plus two retries before the answer is shown. */
 const MAX_TRIES = 3
@@ -29,6 +29,8 @@ export function BlunderDrill({ items, onExit }: BlunderDrillProps) {
   const [playedSan, setPlayedSan] = useState<string | null>(null)
   const [resultCp, setResultCp] = useState<number | null>(null)
   const [tries, setTries] = useState(0)
+  const [playedUci, setPlayedUci] = useState<string | null>(null)
+  const [reply, setReply] = useState<{ uci: string; san: string } | null>(null)
   const [step, setStep] = useState(0)
   const [studyCp, setStudyCp] = useState<number | null>(null)
   const [tally, setTally] = useState({ solved: 0, missed: 0 })
@@ -93,12 +95,23 @@ export function BlunderDrill({ items, onExit }: BlunderDrillProps) {
 
   const resetForNext = (upcoming: Blunder | undefined) => {
     setPlayedSan(null)
+    setPlayedUci(null)
+    setReply(null)
     setResultCp(null)
     setTries(0)
     setStep(0)
     setStudyCp(null)
     setPhase('ask')
     if (upcoming) setFen(upcoming.fenBefore)
+  }
+
+  const tryAgain = () => {
+    setPlayedSan(null)
+    setPlayedUci(null)
+    setReply(null)
+    setResultCp(null)
+    setFen(current.fenBefore)
+    setPhase('ask')
   }
 
   const finish = (solved: boolean, requeue: boolean) => {
@@ -110,7 +123,7 @@ export function BlunderDrill({ items, onExit }: BlunderDrillProps) {
   }
 
   const handleMove = async (uci: string) => {
-    if (phase !== 'ask' && phase !== 'wrong') return
+    if (phase !== 'ask') return
     const probe = new Chess(current.fenBefore)
     let san: string
     try {
@@ -125,6 +138,7 @@ export function BlunderDrill({ items, onExit }: BlunderDrillProps) {
       return
     }
     setPlayedSan(san)
+    setPlayedUci(uci)
     setFen(probe.fen())
     setPhase('checking')
     try {
@@ -138,6 +152,21 @@ export function BlunderDrill({ items, onExit }: BlunderDrillProps) {
         finish(true, false)
         return
       }
+      // The same search already knows how the opponent punishes the move.
+      const replyUci = analysis.bestMove
+      if (replyUci) {
+        const after = new Chess(probe.fen())
+        try {
+          const answer = after.move({
+            from: replyUci.slice(0, 2),
+            to: replyUci.slice(2, 4),
+            promotion: replyUci.slice(4, 5) || undefined,
+          })
+          setReply(answer ? { uci: replyUci, san: answer.san } : null)
+        } catch {
+          setReply(null)
+        }
+      }
       const used = tries + 1
       setTries(used)
       if (used >= MAX_TRIES) {
@@ -145,18 +174,18 @@ export function BlunderDrill({ items, onExit }: BlunderDrillProps) {
         setPhase('revealed')
         finish(false, true)
       } else {
-        // Hand the puzzle back, with the move they just tried still described above the board.
-        setFen(current.fenBefore)
-        setPhase('wrong')
+        setPhase('punished')
       }
     } catch {
-      setPhase('wrong')
+      setPhase('punished')
     }
   }
 
   const showSolution = () => {
     setStep(0)
     setPlayedSan(null)
+    setPlayedUci(null)
+    setReply(null)
     setResultCp(null)
     setPhase('revealed')
     finish(false, false)
@@ -169,13 +198,12 @@ export function BlunderDrill({ items, onExit }: BlunderDrillProps) {
   }
 
   const triesLeft = Math.max(0, MAX_TRIES - tries)
+  const opponentName = current.color === 'white' ? 'Black' : 'White'
   const userEval = (cp: number) => formatCp(toWhitePov(cp, current.color))
   const barCp = studying
     ? studyCp
-    : phase === 'checking'
-      ? resultCp === null
-        ? null
-        : toWhitePov(resultCp, current.color)
+    : (phase === 'checking' || phase === 'punished') && resultCp !== null
+      ? toWhitePov(resultCp, current.color)
       : toWhitePov(current.cpBefore, current.color)
 
   const stepMove = studying && step > 0 ? line[step]?.san : null
@@ -183,11 +211,20 @@ export function BlunderDrill({ items, onExit }: BlunderDrillProps) {
   const arrowUci = studying
     ? (current.pv.length > 0 ? current.pv : [current.best.uci]).slice(0, MAX_LINE_MOVES)[step]
     : undefined
+  const arrowOf = (uci: string | undefined, color?: string) =>
+    uci ? [{ from: uci.slice(0, 2), to: uci.slice(2, 4), ...(color ? { color } : {}) }] : []
   const arrows =
-    stepArrow && arrowUci
-      ? [{ from: arrowUci.slice(0, 2), to: arrowUci.slice(2, 4) }]
-      : []
-  const highlightSquares = arrowUci ? [arrowUci.slice(0, 2), arrowUci.slice(2, 4)] : []
+    phase === 'punished' && reply
+      ? arrowOf(reply.uci, 'rgba(239, 68, 68, 0.9)')
+      : stepArrow && arrowUci
+        ? arrowOf(arrowUci)
+        : []
+  const highlightSquares =
+    phase === 'punished' && playedUci
+      ? [playedUci.slice(0, 2), playedUci.slice(2, 4)]
+      : arrowUci
+        ? [arrowUci.slice(0, 2), arrowUci.slice(2, 4)]
+        : []
   return (
     <div className="drill">
       <header className="drill-head">
@@ -207,22 +244,37 @@ export function BlunderDrill({ items, onExit }: BlunderDrillProps) {
       <Board
         fen={boardFen}
         orientation={current.color}
-        interactive={phase === 'ask' || phase === 'wrong'}
-        onMove={phase === 'ask' || phase === 'wrong' ? handleMove : undefined}
+        interactive={phase === 'ask'}
+        onMove={phase === 'ask' ? handleMove : undefined}
         arrows={arrows}
-        highlight={studying ? highlightSquares : []}
+        highlight={studying || phase === 'punished' ? highlightSquares : []}
         evalCp={barCp}
       />
 
       {phase === 'checking' && <p className="status">Checking your move…</p>}
 
-      {phase === 'wrong' && (
+      {phase === 'punished' && (
         <div className="card bad">
           <p>
-            ✗ <strong>{playedSan}</strong> would drop you to {userEval(resultCp ?? 0)}.{' '}
-            {triesLeft === 1 ? '1 try left.' : `${triesLeft} tries left.`}
+            ✗ <strong>{playedSan}</strong> would drop you to {userEval(resultCp ?? 0)}
+            {reply ? (
+              <>
+                {' '}
+                — {opponentName} answers <strong>{reply.san}</strong>.
+              </>
+            ) : (
+              '.'
+            )}
           </p>
-          <p className="hint">Try another move from the same position.</p>
+          <p className="hint">{triesLeft === 1 ? '1 try left.' : `${triesLeft} tries left.`}</p>
+          <div className="row">
+            <button type="button" className="primary" onClick={tryAgain}>
+              Try again
+            </button>
+            <button type="button" className="ghost" onClick={showSolution}>
+              Show solution
+            </button>
+          </div>
         </div>
       )}
 
@@ -234,10 +286,18 @@ export function BlunderDrill({ items, onExit }: BlunderDrillProps) {
             </p>
           )}
           {phase === 'revealed' && tries >= MAX_TRIES && (
-            <p>
-              ✗ Out of tries. The best move was <strong>{current.best.san}</strong> — evaluation{' '}
-              {userEval(current.cpBefore)}.
-            </p>
+            <>
+              {reply && (
+                <p>
+                  ✗ <strong>{playedSan}</strong> would drop you to {userEval(resultCp ?? 0)} — {opponentName} answers{' '}
+                  <strong>{reply.san}</strong>.
+                </p>
+              )}
+              <p>
+                Out of tries. The best move was <strong>{current.best.san}</strong> — evaluation{' '}
+                {userEval(current.cpBefore)}.
+              </p>
+            </>
           )}
           {phase === 'revealed' && tries < MAX_TRIES && (
             <p>
@@ -296,7 +356,7 @@ export function BlunderDrill({ items, onExit }: BlunderDrillProps) {
         </div>
       )}
 
-      {(phase === 'ask' || phase === 'wrong') && (
+      {phase === 'ask' && (
         <div className="card">
           <p className="hint">
             {formatDate(current.playedAt)} · {current.timeClass} vs {current.opponent}
