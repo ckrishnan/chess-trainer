@@ -20,8 +20,11 @@ Built for a family pool of chess.com accounts:
 2. **Flags endgames you threw away** — positions with no queens, at least one pawn and at most one piece
    (rook, bishop or knight) per side, where you were winning, but you lost the game.
 3. **Filter by colour** — All / White / Black, everywhere.
-4. **Blunder trainer** — the position before your mistake. Play a move, the engine tells you whether you kept the
-   win, and shows the best move plus its main line. Missed positions come back later in the session.
+4. **Blunder trainer** — the position before your mistake. Play a move and the engine tells you whether you kept the
+   win; a wrong move costs one of **three attempts** and hands the puzzle back with what it would have cost you. Once
+   you solve it (or run out of tries) the best continuation appears and you can step through it move by move with
+   **◀ / ▶**, with the current move highlighted and the eval bar following. Missed positions come back later in the
+   session.
    An **evaluation bar** sits next to the board: before your move it shows the stored analysis (the same number as
    the prompt), and once you move it shows the fresh evaluation of the position you left behind.
    **Evaluations always read from White's point of view** — `+` means White is better, `−` means Black is better —

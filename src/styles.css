@@ -298,6 +298,31 @@ a {
   margin: 0 auto;
 }
 
+.line-stepper {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  border-top: 1px solid #24344f;
+  padding-top: 8px;
+}
+
+.line-moves {
+  margin: 0;
+  font-size: 0.9rem;
+  line-height: 1.6;
+  color: var(--muted);
+}
+
+.line-number {
+  color: #64748b;
+  margin-right: 4px;
+}
+
+.line-move.current {
+  color: var(--accent);
+  font-weight: 700;
+}
+
 .square-content {
   position: relative;
   width: 100%;
