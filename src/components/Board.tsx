@@ -1,5 +1,5 @@
 import { Chess, type Square } from 'chess.js'
-import { useMemo, useState, type CSSProperties, type MouseEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from 'react'
 import { Chessboard } from 'react-chessboard'
 
 export interface BoardArrow {
@@ -21,11 +21,17 @@ interface BoardProps {
 
 const ENGINE_ARROW_COLOR = 'rgba(56, 189, 248, 0.85)'
 const USER_ARROW_COLOR = 'rgba(250, 204, 21, 0.9)'
+const PREVIEW_ARROW_COLOR = 'rgba(250, 204, 21, 0.5)'
+
+/** True on phones and tablets, where there is no right mouse button. */
+function isTouchDevice(): boolean {
+  return typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches
+}
 
 /**
- * Board wrapper adding tap-to-move and user-drawn arrows on top of
- * react-chessboard. Arrows can be drawn with a right-button drag (mouse) or in
- * "draw arrows" mode with two taps (works on a phone).
+ * Board wrapper on top of react-chessboard that adds tap-to-move, right-button
+ * drag arrows (with a live preview, like lichess) and, on touch screens, a
+ * "Draw arrows" mode that draws an arrow from two taps.
  */
 export function Board({
   fen,
@@ -37,21 +43,39 @@ export function Board({
   onMove,
 }: BoardProps) {
   const [selected, setSelected] = useState<string | null>(null)
-  const [arrowMode, setArrowMode] = useState(false)
-  const [arrowStart, setArrowStart] = useState<string | null>(null)
   const [userArrows, setUserArrows] = useState<BoardArrow[]>([])
+  const [arrowMode, setArrowMode] = useState(false)
+  const [tapStart, setTapStart] = useState<string | null>(null)
+  const [dragFrom, setDragFrom] = useState<string | null>(null)
+  const [hover, setHover] = useState<string | null>(null)
   const [shownFen, setShownFen] = useState(fen)
+  const [touch] = useState(isTouchDevice)
+  const dragFromRef = useRef<string | null>(null)
 
   // A new position means a fresh start; keep the drawing mode, drop what was drawn.
   if (shownFen !== fen) {
     setShownFen(fen)
     setSelected(null)
-    setArrowStart(null)
+    setTapStart(null)
+    setDragFrom(null)
+    setHover(null)
     setUserArrows([])
   }
 
   const position = useMemo(() => new Chess(fen), [fen])
   const canMove = interactive && !arrowMode
+
+  useEffect(() => {
+    // Finishes a right-button drag that ends outside the board.
+    const onWindowMouseUp = () => {
+      if (!dragFromRef.current) return
+      dragFromRef.current = null
+      setDragFrom(null)
+      setHover(null)
+    }
+    window.addEventListener('mouseup', onWindowMouseUp)
+    return () => window.removeEventListener('mouseup', onWindowMouseUp)
+  }, [])
 
   const targets = useMemo(() => {
     if (!selected || !canMove) return []
@@ -64,6 +88,7 @@ export function Board({
 
   const toggleArrow = (from: string, to: string) => {
     if (from === to) {
+      // Right-click on a square without dragging clears the board, as on lichess.
       setUserArrows([])
       return
     }
@@ -94,16 +119,17 @@ export function Board({
     squareStyles[square] = { ...squareStyles[square], background: 'rgba(74, 222, 128, 0.35)' }
   }
   if (selected) squareStyles[selected] = { background: 'rgba(56, 189, 248, 0.5)' }
-  if (arrowStart) squareStyles[arrowStart] = { background: 'rgba(250, 204, 21, 0.6)' }
+  const arrowAnchor = dragFrom ?? tapStart
+  if (arrowAnchor) squareStyles[arrowAnchor] = { background: 'rgba(250, 204, 21, 0.6)' }
 
   const handleSquareClick = ({ square }: { square: string }) => {
     if (arrowMode) {
-      if (!arrowStart) {
-        setArrowStart(square)
+      if (!tapStart) {
+        setTapStart(square)
         return
       }
-      toggleArrow(arrowStart, square)
-      setArrowStart(null)
+      toggleArrow(tapStart, square)
+      setTapStart(null)
       return
     }
     if (!canMove || !onMove) return
@@ -117,13 +143,22 @@ export function Board({
   const handleMouseDown = ({ square }: { square: string }, event: MouseEvent) => {
     if (!allowArrows || event.button !== 2) return
     event.preventDefault()
-    setArrowStart(square)
+    dragFromRef.current = square
+    setDragFrom(square)
+    setHover(null)
+  }
+
+  const handleMouseOver = ({ square }: { square: string }) => {
+    if (dragFromRef.current) setHover(square)
   }
 
   const handleMouseUp = ({ square }: { square: string }, event: MouseEvent) => {
-    if (!allowArrows || event.button !== 2 || !arrowStart) return
-    toggleArrow(arrowStart, square)
-    setArrowStart(null)
+    const from = dragFromRef.current
+    if (!allowArrows || event.button !== 2 || !from) return
+    dragFromRef.current = null
+    setDragFrom(null)
+    setHover(null)
+    toggleArrow(from, square)
   }
 
   const boardArrows = [
@@ -133,6 +168,9 @@ export function Board({
       color: arrow.color ?? ENGINE_ARROW_COLOR,
     })),
     ...userArrows.map((arrow) => ({ startSquare: arrow.from, endSquare: arrow.to, color: USER_ARROW_COLOR })),
+    ...(allowArrows && dragFrom && hover && hover !== dragFrom
+      ? [{ startSquare: dragFrom, endSquare: hover, color: PREVIEW_ARROW_COLOR }]
+      : []),
   ]
 
   return (
@@ -153,12 +191,13 @@ export function Board({
           lightSquareStyle: { backgroundColor: '#dfe6f0' },
           onPieceDrop: ({ sourceSquare, targetSquare }) => (targetSquare ? tryMove(sourceSquare, targetSquare) : false),
           onSquareClick: handleSquareClick,
+          onMouseOverSquare: handleMouseOver,
           onSquareMouseDown: handleMouseDown,
           onSquareMouseUp: handleMouseUp,
         }}
       />
 
-      {allowArrows && (
+      {allowArrows && touch && (
         <div className="board-tools">
           <button
             type="button"
@@ -166,7 +205,7 @@ export function Board({
             aria-pressed={arrowMode}
             onClick={() => {
               setArrowMode((on) => !on)
-              setArrowStart(null)
+              setTapStart(null)
               setSelected(null)
             }}
           >

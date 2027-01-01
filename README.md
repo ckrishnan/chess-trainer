@@ -22,9 +22,11 @@ Built for a family pool of chess.com accounts:
 3. **Filter by colour** — All / White / Black, everywhere.
 4. **Blunder trainer** — the position before your mistake. Play a move, the engine tells you whether you kept the
    win, and shows the best move plus its main line. Missed positions come back later in the session.
-   **You can draw arrows** while you think: right-drag with a mouse, or press *Draw arrows* and tap two squares on a
-   phone (tap an arrow again to remove it, *Clear arrows* wipes them). Your arrows are amber, the engine's best move
-   is cyan, and everything clears when the position changes.
+   **You can draw arrows** while you think. On a computer, hold the right mouse button and drag from square to
+   square — a translucent arrow follows the cursor, like on lichess — and right-click a square to clear them. On a
+   phone, press *Draw arrows* and tap the start then the end square (tap an arrow again to remove it, *Clear arrows*
+   wipes them). Your arrows are amber, the engine's best move is cyan, and everything clears when the position
+   changes.
 5. **Endgame trainer** — play the winning endgame against the engine at a chosen strength,
    **800–2000 Elo in 100 Elo steps**, with hints and take-backs.
 6. **Every game links back to chess.com** so you can open the original game.
