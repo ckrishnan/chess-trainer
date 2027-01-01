@@ -22,13 +22,16 @@ Built for a family pool of chess.com accounts:
 3. **Filter by colour** — All / White / Black, everywhere.
 4. **Blunder trainer** — the position before your mistake. Play a move, the engine tells you whether you kept the
    win, and shows the best move plus its main line. Missed positions come back later in the session.
+   An **evaluation bar** sits next to the board: before your move it shows the stored analysis (the same number as
+   the prompt), and once you move it shows the fresh evaluation of the position you left behind.
    **You can draw arrows** while you think. On a computer, hold the right mouse button and drag from square to
    square — a translucent arrow follows the cursor, like on lichess — and right-click a square to clear them. On a
    phone, press *Draw arrows* and tap the start then the end square (tap an arrow again to remove it, *Clear arrows*
    wipes them). Your arrows are amber, the engine's best move is cyan, and everything clears when the position
    changes.
 5. **Endgame trainer** — play the winning endgame against the engine at a chosen strength,
-   **800–2000 Elo in 100 Elo steps**, with hints and take-backs.
+   **800–2000 Elo in 100 Elo steps**, with hints, take-backs and a **live evaluation bar** (re-searched at 20 000
+   nodes whenever it is your turn).
 6. **Every game links back to chess.com** so you can open the original game.
 
 ## How it works

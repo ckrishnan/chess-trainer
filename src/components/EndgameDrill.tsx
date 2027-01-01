@@ -1,7 +1,7 @@
 import { Chess } from 'chess.js'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ELO_CHOICES } from '../analysis/strength'
-import { formatCp, type Endgame } from '../analysis/types'
+import { evalToCp, formatCp, type Endgame } from '../analysis/types'
 import { getEngine, recordEndgameResult, setTrainerElo } from '../state/actions'
 import { useAppState } from '../state/store'
 import { Board } from './Board'
@@ -15,6 +15,8 @@ interface EndgameDrillProps {
 type Status = 'playing' | 'engine' | 'won' | 'drawn' | 'lost'
 
 const MAX_PLIES = 200
+/** Search budget for the evaluation bar; short enough to stay out of the way. */
+const EVAL_NODES = 20000
 
 function toMove(color: 'white' | 'black'): 'w' | 'b' {
   return color === 'white' ? 'w' : 'b'
@@ -41,10 +43,32 @@ export function EndgameDrill({ endgame, onExit }: EndgameDrillProps) {
   const [status, setStatus] = useState<Status>('playing')
   const [hint, setHint] = useState<string | null>(null)
   const [moves, setMoves] = useState<string[]>([])
+  const [evalCp, setEvalCp] = useState<number | null>(null)
   const runRef = useRef(0)
 
   const userTurn = fen.split(' ')[1] === toMove(endgame.color)
   const finished = status === 'won' || status === 'drawn' || status === 'lost'
+
+  // Refresh the evaluation while the player is thinking, never while the engine is replying.
+  useEffect(() => {
+    if (status !== 'playing' || !userTurn) return
+    let cancelled = false
+    const timer = setTimeout(async () => {
+      try {
+        const engine = await getEngine()
+        const analysis = await engine.analyze(fen, EVAL_NODES)
+        if (cancelled) return
+        const cp = evalToCp({ cp: analysis.cp, mate: analysis.mate })
+        setEvalCp(fen.split(' ')[1] === 'w' ? cp : -cp)
+      } catch {
+        // Leave the bar as it was; the drill itself is unaffected.
+      }
+    }, 60)
+    return () => {
+      cancelled = true
+      clearTimeout(timer)
+    }
+  }, [fen, status, userTurn])
 
   const finish = (): boolean => {
     if (game.isCheckmate()) {
@@ -145,6 +169,7 @@ export function EndgameDrill({ endgame, onExit }: EndgameDrillProps) {
         interactive={status === 'playing' && userTurn}
         onMove={status === 'playing' && userTurn ? handleMove : undefined}
         arrows={hint ? [{ from: hint.slice(0, 2), to: hint.slice(2, 4) }] : []}
+        evalCp={evalCp}
       />
 
       {status === 'engine' && <p className="status">Engine is thinking…</p>}

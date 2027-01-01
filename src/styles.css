@@ -298,6 +298,49 @@ a {
   margin: 0 auto;
 }
 
+.board-row {
+  display: flex;
+  gap: 8px;
+  align-items: stretch;
+}
+
+.board-area {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.eval-bar {
+  position: relative;
+  flex: 0 0 18px;
+  border-radius: 6px;
+  overflow: hidden;
+  background: #0d1728;
+  border: 1px solid #24344f;
+}
+
+.eval-bar-fill {
+  position: absolute;
+  left: 0;
+  right: 0;
+  background: #e6edf7;
+  transition: height 0.35s ease;
+}
+
+.eval-bar-label {
+  position: absolute;
+  left: 50%;
+  top: 6px;
+  transform: translateX(-50%);
+  writing-mode: vertical-rl;
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 1;
+  padding: 2px 1px;
+  border-radius: 3px;
+  background: rgba(11, 18, 32, 0.78);
+  color: #e6edf7;
+}
+
 .board-tools {
   display: flex;
   gap: 8px;

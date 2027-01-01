@@ -101,6 +101,15 @@ export function BlunderDrill({ items, onExit }: BlunderDrillProps) {
 
   const showAnswer = phase === 'correct' || phase === 'wrong' || phase === 'revealed'
 
+  // The bar always speaks from White's point of view; stored evals are from the user's.
+  const userSign = current.color === 'white' ? 1 : -1
+  const barCp =
+    phase === 'checking' || phase === 'correct' || phase === 'wrong'
+      ? resultCp === null
+        ? null
+        : resultCp * userSign
+      : current.cpBefore * userSign
+
   return (
     <div className="drill">
       <header className="drill-head">
@@ -123,6 +132,7 @@ export function BlunderDrill({ items, onExit }: BlunderDrillProps) {
         interactive={phase === 'ask'}
         onMove={phase === 'ask' ? handleMove : undefined}
         arrows={phase === 'revealed' ? [{ from: current.best.uci.slice(0, 2), to: current.best.uci.slice(2, 4) }] : []}
+        evalCp={barCp}
       />
 
       {phase === 'checking' && <p className="status">Checking your move…</p>}

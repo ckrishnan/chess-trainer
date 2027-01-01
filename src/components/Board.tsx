@@ -1,6 +1,7 @@
 import { Chess, type Square } from 'chess.js'
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from 'react'
 import { Chessboard } from 'react-chessboard'
+import { EvalBar } from './EvalBar'
 
 export interface BoardArrow {
   from: string
@@ -16,6 +17,8 @@ interface BoardProps {
   arrows?: BoardArrow[]
   highlight?: string[]
   allowArrows?: boolean
+  /** Engine evaluation from White's point of view; pass null while it is unknown. */
+  evalCp?: number | null
   onMove?: (uci: string) => void
 }
 
@@ -40,6 +43,7 @@ export function Board({
   arrows = [],
   highlight = [],
   allowArrows = true,
+  evalCp,
   onMove,
 }: BoardProps) {
   const [selected, setSelected] = useState<string | null>(null)
@@ -175,7 +179,10 @@ export function Board({
 
   return (
     <div className="board-wrap">
-      <Chessboard
+      <div className="board-row">
+        {evalCp !== undefined && <EvalBar cp={evalCp} orientation={orientation} />}
+        <div className="board-area">
+          <Chessboard
         options={{
           id: 'trainer-board',
           position: fen,
@@ -195,7 +202,9 @@ export function Board({
           onSquareMouseDown: handleMouseDown,
           onSquareMouseUp: handleMouseUp,
         }}
-      />
+          />
+        </div>
+      </div>
 
       {allowArrows && touch && (
         <div className="board-tools">
