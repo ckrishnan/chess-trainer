@@ -1,16 +1,21 @@
 import { isPawnPlusOneEndgame, materialSignature } from './material'
-import { parsePgn, uciToSan } from './pgn'
+import { formatLine, parsePgn, uciToSan } from './pgn'
 import {
   evalToCp,
+  OPENING_MOVES,
   type Blunder,
   type Endgame,
   type GameRecord,
+  type OpeningError,
   type PositionEval,
   type ScanSettings,
   type AnalysisStamp,
 } from './types'
 
 export type Evaluator = (fen: string, nodes: number) => Promise<PositionEval>
+
+/** Version of the findings produced by `analyzeGame`; older stamps are re-analysed. */
+export const ANALYSIS_VERSION = 2
 
 export interface AnalyzeHooks {
   /** Called after every engine evaluation so the UI can show progress. */
@@ -22,11 +27,29 @@ export interface AnalyzeHooks {
 export interface GameAnalysis {
   blunders: Blunder[]
   endgames: Endgame[]
+  openingErrors: OpeningError[]
+}
+
+/** "Kings-Pawn-Opening-Kings-Knight-Variation" from a chess.com opening url. */
+function openingName(eco: string | undefined): string | undefined {
+  if (!eco) return undefined
+  const slug = eco.split('/').filter(Boolean).pop()
+  if (!slug) return undefined
+  const decoded = (() => {
+    try {
+      return decodeURIComponent(slug)
+    } catch {
+      return slug
+    }
+  })()
+  return decoded.replace(/-/g, ' ') || undefined
 }
 
 /**
- * Finds single-move blunders (winning -> losing in one move) and winning
- * "pawn + 1 piece" endgames that were lost, for one game.
+ * Finds single-move blunders (winning -> losing in one move), opening errors
+ * (an advantage of at least the winning threshold thrown away in the first
+ * `OPENING_MOVES` moves) and winning "pawn + 1 piece" endgames that were lost,
+ * for one game.
  */
 export async function analyzeGame(
   game: GameRecord,
@@ -37,6 +60,7 @@ export async function analyzeGame(
   const parsed = parsePgn(game.pgn)
   const blunders: Blunder[] = []
   const endgames: Endgame[] = []
+  const openingErrors: OpeningError[] = []
   const opponent = game.userColor === 'white' ? game.black : game.white
   const opponentRating = game.userColor === 'white' ? game.blackRating : game.whiteRating
 
@@ -44,6 +68,7 @@ export async function analyzeGame(
   let endgamePly = -1
   let endgameCp = 0
   let endgameMaterial = ''
+  let openingError: OpeningError | null = null
 
   for (let ply = 0; ply < parsed.moves.length; ply++) {
     hooks.check?.()
@@ -67,7 +92,11 @@ export async function analyzeGame(
 
     const after = await evaluate(move.fenAfter, settings.screenNodes)
     hooks.onPosition?.()
-    if (-evalToCp(after) > settings.flipThreshold) continue
+    const moveNumber = Math.floor(ply / 2) + 1
+    const cpAfterScreen = -evalToCp(after)
+    const blunderCandidate = cpAfterScreen <= settings.flipThreshold
+    const openingCandidate = !openingError && moveNumber <= OPENING_MOVES && cpAfterScreen <= 0
+    if (!blunderCandidate && !openingCandidate) continue
 
     const deepBefore = await evaluate(move.fenBefore, settings.verifyNodes)
     const deepAfter = await evaluate(move.fenAfter, settings.verifyNodes)
@@ -76,32 +105,67 @@ export async function analyzeGame(
 
     const cpBefore = evalToCp(deepBefore)
     const cpAfter = -evalToCp(deepAfter)
-    if (cpBefore < settings.winThreshold || cpAfter > settings.flipThreshold) continue
+    if (cpBefore < settings.winThreshold) continue
     if (!deepBefore.bestMove || deepBefore.bestMove === move.uci) continue
 
-    blunders.push({
-      id: `${game.url}#${ply}`,
-      username: game.username,
-      gameUrl: game.url,
-      ply,
-      moveNumber: Math.floor(ply / 2) + 1,
-      color: game.userColor,
-      fenBefore: move.fenBefore,
-      played: { uci: move.uci, san: move.san },
-      best: { uci: deepBefore.bestMove, san: uciToSan(move.fenBefore, deepBefore.bestMove) },
-      cpBefore,
-      cpAfter,
-      pv: (deepBefore.pv ?? '').split(' ').filter(Boolean),
-      depthBefore: deepBefore.depth ?? 0,
-      depthAfter: deepAfter.depth ?? 0,
-      opponent,
-      opponentRating,
-      timeClass: game.timeClass,
-      playedAt: game.endTime,
-      result: game.userResult,
-      attempts: 0,
-      solved: 0,
-    })
+    const best = { uci: deepBefore.bestMove, san: uciToSan(move.fenBefore, deepBefore.bestMove) }
+
+    if (blunderCandidate && cpAfter <= settings.flipThreshold) {
+      blunders.push({
+        id: `${game.url}#${ply}`,
+        username: game.username,
+        gameUrl: game.url,
+        ply,
+        moveNumber,
+        color: game.userColor,
+        fenBefore: move.fenBefore,
+        played: { uci: move.uci, san: move.san },
+        best,
+        cpBefore,
+        cpAfter,
+        pv: (deepBefore.pv ?? '').split(' ').filter(Boolean),
+        depthBefore: deepBefore.depth ?? 0,
+        depthAfter: deepAfter.depth ?? 0,
+        opponent,
+        opponentRating,
+        timeClass: game.timeClass,
+        playedAt: game.endTime,
+        result: game.userResult,
+        attempts: 0,
+        solved: 0,
+      })
+    }
+
+    if (openingCandidate && cpAfter <= 0) {
+      openingError = {
+        id: `${game.url}#opening`,
+        username: game.username,
+        gameUrl: game.url,
+        color: game.userColor,
+        fen: move.fenBefore,
+        ply,
+        moveNumber,
+        cp: cpBefore,
+        cpAfter,
+        played: { uci: move.uci, san: move.san },
+        best,
+        line: formatLine(
+          parsed.moves[0]?.fenBefore ?? move.fenBefore,
+          parsed.moves.slice(0, ply).map((item) => item.san),
+        ),
+        opening: openingName(game.eco),
+        pv: (deepBefore.pv ?? '').split(' ').filter(Boolean),
+        depthBefore: deepBefore.depth ?? 0,
+        depthAfter: deepAfter.depth ?? 0,
+        opponent,
+        opponentRating,
+        timeClass: game.timeClass,
+        playedAt: game.endTime,
+        result: game.userResult,
+        attempts: 0,
+        solved: 0,
+      }
+    }
   }
 
   if (endgameFen && game.userResult === 'loss') {
@@ -123,7 +187,9 @@ export async function analyzeGame(
     })
   }
 
-  return { blunders, endgames }
+  if (openingError) openingErrors.push(openingError)
+
+  return { blunders, endgames, openingErrors }
 }
 
 export function analysisStamp(engine: string, settings: ScanSettings, at = Date.now()): AnalysisStamp {
@@ -133,12 +199,13 @@ export function analysisStamp(engine: string, settings: ScanSettings, at = Date.
     verifyNodes: settings.verifyNodes,
     winThreshold: settings.winThreshold,
     flipThreshold: settings.flipThreshold,
+    version: ANALYSIS_VERSION,
     at,
   }
 }
 
 export interface StampDiff {
-  field: 'engine' | 'screenNodes' | 'verifyNodes' | 'winThreshold' | 'flipThreshold'
+  field: 'engine' | 'screenNodes' | 'verifyNodes' | 'winThreshold' | 'flipThreshold' | 'version'
   cached: string | number
   current: string | number
 }
@@ -160,6 +227,9 @@ export function stampDiff(game: GameRecord, engine: string, settings: ScanSettin
   }
   if (stamp.flipThreshold !== settings.flipThreshold) {
     diffs.push({ field: 'flipThreshold', cached: stamp.flipThreshold, current: settings.flipThreshold })
+  }
+  if ((stamp.version ?? 1) !== ANALYSIS_VERSION) {
+    diffs.push({ field: 'version', cached: stamp.version ?? 1, current: ANALYSIS_VERSION })
   }
   return diffs
 }

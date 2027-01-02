@@ -19,11 +19,13 @@ const FIELD_LABEL: Record<StampDiff['field'], string> = {
   verifyNodes: 'verify depth',
   winThreshold: 'winning threshold',
   flipThreshold: 'flip threshold',
+  version: 'analysis version',
 }
 
 function describeDiffs(diffs: StampDiff[]): string {
   return diffs
     .map((diff) => {
+      if (diff.field === 'version') return 'opening-error detection added'
       const isThreshold = diff.field === 'winThreshold' || diff.field === 'flipThreshold'
       const cached = isThreshold ? formatCp(Number(diff.cached)) : String(diff.cached)
       const current = isThreshold ? formatCp(Number(diff.current)) : String(diff.current)
@@ -32,9 +34,17 @@ function describeDiffs(diffs: StampDiff[]): string {
     .join(', ')
 }
 
+function pendingReason(diffs: StampDiff[]): string {
+  const settingsDiffs = diffs.filter((diff) => diff.field !== 'version')
+  const parts: string[] = []
+  if (settingsDiffs.length > 0) parts.push(`your settings differ from the cached analysis (${describeDiffs(settingsDiffs)})`)
+  if (diffs.some((diff) => diff.field === 'version')) parts.push('the cached analysis predates opening errors')
+  return parts.join(' and ')
+}
+
 export function ScanPanel() {
   const state = useAppState()
-  const { username, scan, games, blunders, endgames, settings } = state
+  const { username, scan, games, blunders, endgames, openingErrors, settings } = state
   const [name, setName] = useState(username ?? '')
   const [now, setNow] = useState(0)
   const [seedMessage, setSeedMessage] = useState<string | null>(null)
@@ -59,7 +69,7 @@ export function ScanPanel() {
     try {
       const summary = await importSeed()
       setSeedMessage(
-        `Loaded ${summary.games} games, ${summary.blunders} blunders and ${summary.endgames} endgames. Pick your username above.`,
+        `Loaded ${summary.games} games, ${summary.blunders} blunders, ${summary.openingErrors} opening errors and ${summary.endgames} endgames. Pick your username above.`,
       )
     } catch (error) {
       setSeedMessage(error instanceof Error ? error.message : 'Could not load the family cache')
@@ -170,11 +180,11 @@ export function ScanPanel() {
             <p className="hint warn">
               {summary.fresh > 0
                 ? `${summary.fresh} of these ${games.length} games have never been analysed — scanning would run the engine over them (about 5 min on a laptop, 10–15 min on a phone).`
-                : `Your settings differ from the cached analysis (${describeDiffs(summary.diffs)}), so scanning would re-analyse ${summary.stale} games.`}
+                : `${pendingReason(summary.diffs) || 'The cached analysis is out of date'}, so scanning would re-analyse ${summary.stale} games.`}
             </p>
           )}
 
-          {!busy && summary.stale > 0 && summary.fresh === 0 && (
+          {!busy && summary.stale > 0 && summary.fresh === 0 && summary.diffs.some((diff) => diff.field !== 'version') && (
             <button type="button" className="ghost" onClick={adoptCachedSettings}>
               Use the analysed settings instead
             </button>
@@ -195,6 +205,7 @@ export function ScanPanel() {
           <p className="hint">
             {scan.positions.toLocaleString()} positions evaluated
             {scan.blunders > 0 && ` · ${scan.blunders} blunders`}
+            {scan.openingErrors > 0 && ` · ${scan.openingErrors} opening errors`}
             {scan.endgames > 0 && ` · ${scan.endgames} endgames`}
             {eta && ` · about ${eta} left`}
           </p>
@@ -227,6 +238,10 @@ export function ScanPanel() {
             <div>
               <span className="stat-value">{blunders.length}</span>
               <span className="stat-label">single-move blunders</span>
+            </div>
+            <div>
+              <span className="stat-value">{openingErrors.length}</span>
+              <span className="stat-label">opening errors</span>
             </div>
             <div>
               <span className="stat-value">{endgames.length}</span>

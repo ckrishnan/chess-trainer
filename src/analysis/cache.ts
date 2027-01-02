@@ -1,11 +1,11 @@
 import type { CachedMonth, MonthCache } from './chesscom'
-import type { Blunder, Endgame, GameRecord, PositionEval, ScanSettings } from './types'
+import type { Blunder, Endgame, GameRecord, OpeningError, PositionEval, ScanSettings } from './types'
 
 const DB_NAME = 'chess-blunder-tracker'
-const DB_VERSION = 1
+const DB_VERSION = 2
 
-export type StoreName = 'meta' | 'games' | 'blunders' | 'endgames' | 'evals' | 'months'
-const STORES: StoreName[] = ['meta', 'games', 'blunders', 'endgames', 'evals', 'months']
+export type StoreName = 'meta' | 'games' | 'blunders' | 'endgames' | 'openingErrors' | 'evals' | 'months'
+const STORES: StoreName[] = ['meta', 'games', 'blunders', 'endgames', 'openingErrors', 'evals', 'months']
 
 let dbPromise: Promise<IDBDatabase> | null = null
 
@@ -119,13 +119,15 @@ export interface CacheFile {
   games: GameRecord[]
   blunders: Blunder[]
   endgames: Endgame[]
+  openingErrors: OpeningError[]
 }
 
 export async function exportCache(username: string | null, settings: ScanSettings): Promise<CacheFile> {
-  const [games, blunders, endgames] = await Promise.all([
+  const [games, blunders, endgames, openingErrors] = await Promise.all([
     getAll<GameRecord>('games'),
     getAll<Blunder>('blunders'),
     getAll<Endgame>('endgames'),
+    getAll<OpeningError>('openingErrors'),
   ])
   return {
     schema: 1,
@@ -136,6 +138,7 @@ export async function exportCache(username: string | null, settings: ScanSetting
     games,
     blunders,
     endgames,
+    openingErrors,
   }
 }
 
@@ -143,6 +146,7 @@ export interface ImportSummary {
   games: number
   blunders: number
   endgames: number
+  openingErrors: number
 }
 
 function isObject(value: unknown): value is Record<string, unknown> {
@@ -171,6 +175,16 @@ function looksLikeEndgame(value: unknown): value is Endgame {
   )
 }
 
+function looksLikeOpeningError(value: unknown): value is OpeningError {
+  return (
+    isObject(value) &&
+    typeof value.id === 'string' &&
+    typeof value.username === 'string' &&
+    typeof value.fen === 'string' &&
+    typeof value.gameUrl === 'string'
+  )
+}
+
 function looksLikeGame(value: unknown): value is GameRecord {
   return (
     isObject(value) &&
@@ -188,11 +202,15 @@ export async function importCache(data: unknown): Promise<ImportSummary> {
   const incomingGames = Array.isArray(data.games) ? data.games.filter(looksLikeGame) : []
   const incomingBlunders = Array.isArray(data.blunders) ? data.blunders.filter(looksLikeBlunder) : []
   const incomingEndgames = Array.isArray(data.endgames) ? data.endgames.filter(looksLikeEndgame) : []
+  const incomingOpeningErrors = Array.isArray(data.openingErrors)
+    ? data.openingErrors.filter(looksLikeOpeningError)
+    : []
 
-  const [games, blunders, endgames] = await Promise.all([
+  const [games, blunders, endgames, openingErrors] = await Promise.all([
     getAll<GameRecord>('games'),
     getAll<Blunder>('blunders'),
     getAll<Endgame>('endgames'),
+    getAll<OpeningError>('openingErrors'),
   ])
 
   const gameMap = new Map(games.map((g) => [g.url, g]))
@@ -231,13 +249,34 @@ export async function importCache(data: unknown): Promise<ImportSummary> {
     })
   }
 
+  const openingErrorMap = new Map(openingErrors.map((error) => [error.id, error]))
+  for (const error of incomingOpeningErrors) {
+    const existing = openingErrorMap.get(error.id)
+    if (!existing) {
+      openingErrorMap.set(error.id, error)
+      continue
+    }
+    openingErrorMap.set(error.id, {
+      ...error,
+      attempts: Math.max(existing.attempts ?? 0, error.attempts ?? 0),
+      solved: Math.max(existing.solved ?? 0, error.solved ?? 0),
+      lastAt: Math.max(existing.lastAt ?? 0, error.lastAt ?? 0),
+    })
+  }
+
   await Promise.all([
     putMany('games', [...gameMap].map(([key, value]) => [key, value])),
     putMany('blunders', [...blunderMap].map(([key, value]) => [key, value])),
     putMany('endgames', [...endgameMap].map(([key, value]) => [key, value])),
+    putMany('openingErrors', [...openingErrorMap].map(([key, value]) => [key, value])),
   ])
 
-  return { games: incomingGames.length, blunders: incomingBlunders.length, endgames: incomingEndgames.length }
+  return {
+    games: incomingGames.length,
+    blunders: incomingBlunders.length,
+    endgames: incomingEndgames.length,
+    openingErrors: incomingOpeningErrors.length,
+  }
 }
 
 export async function clearAllData(): Promise<void> {

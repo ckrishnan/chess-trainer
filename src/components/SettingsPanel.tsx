@@ -54,7 +54,7 @@ export function SettingsPanel() {
     try {
       const summary = await importSeed()
       setMessage(
-        `Loaded the family cache: ${summary.games} games, ${summary.blunders} blunders, ${summary.endgames} endgames`,
+        `Loaded the family cache: ${summary.games} games, ${summary.blunders} blunders, ${summary.openingErrors} opening errors, ${summary.endgames} endgames`,
       )
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'Could not load the published cache')
@@ -64,7 +64,7 @@ export function SettingsPanel() {
   }
 
   const handleReset = async () => {
-    if (!confirm('Delete every scanned game, blunder and endgame from this device?')) return
+    if (!confirm('Delete every scanned game, blunder, opening error and endgame from this device?')) return
     setBusy(true)
     await resetData()
     setBusy(false)
@@ -178,7 +178,7 @@ export function SettingsPanel() {
         <p className="hint">Everything stays on this device. Nothing is uploaded anywhere.</p>
         <p className="hint">
           {state.username
-            ? `@${state.username}: ${state.games.length} games, ${state.blunders.length} blunders, ${state.endgames.length} endgames stored. ${
+            ? `@${state.username}: ${state.games.length} games, ${state.blunders.length} blunders, ${state.openingErrors.length} opening errors, ${state.endgames.length} endgames stored. ${
                 pending > 0 ? `${pending} would be re-analysed.` : 'Nothing needs re-analysing.'
               }`
             : 'No username selected yet.'}

@@ -2,7 +2,7 @@ import { clearAllData, exportCache, getAll, importCache, putItem, type ImportSum
 import { ENGINE_ID, StockfishEngine } from '../analysis/engine'
 import { needsAnalysis, stampDiff, type StampDiff } from '../analysis/scan'
 import { runScan, type ScanProgress } from '../analysis/scanner'
-import type { Blunder, Endgame, GameRecord, ScanSettings } from '../analysis/types'
+import type { Blunder, Endgame, GameRecord, OpeningError, ScanSettings } from '../analysis/types'
 import { getState, readPrefs, setState, writePrefs } from './store'
 
 let enginePromise: Promise<StockfishEngine> | null = null
@@ -33,15 +33,17 @@ const byDateDesc = <T extends { playedAt: number }>(items: T[]) =>
 /** Loads the stored analysis for whichever user is currently selected. */
 export async function reloadData(): Promise<void> {
   const username = getState().username
-  const [games, blunders, endgames] = await Promise.all([
+  const [games, blunders, endgames, openingErrors] = await Promise.all([
     getAll<GameRecord>('games'),
     getAll<Blunder>('blunders'),
     getAll<Endgame>('endgames'),
+    getAll<OpeningError>('openingErrors'),
   ])
   setState({
     games: games.filter((game) => game.username === username).sort((a, b) => b.endTime - a.endTime),
     blunders: byDateDesc(blunders.filter((blunder) => blunder.username === username)),
     endgames: byDateDesc(endgames.filter((endgame) => endgame.username === username)),
+    openingErrors: byDateDesc(openingErrors.filter((error) => error.username === username)),
   })
 }
 
@@ -159,6 +161,19 @@ export async function recordEndgameResult(id: string, converted: boolean): Promi
   }
   setState({ endgames: getState().endgames.map((item) => (item.id === id ? updated : item)) })
   await putItem('endgames', id, updated)
+}
+
+export async function recordOpeningResult(id: string, solved: boolean): Promise<void> {
+  const error = getState().openingErrors.find((item) => item.id === id)
+  if (!error) return
+  const updated: OpeningError = {
+    ...error,
+    attempts: error.attempts + 1,
+    solved: error.solved + (solved ? 1 : 0),
+    lastAt: Date.now(),
+  }
+  setState({ openingErrors: getState().openingErrors.map((item) => (item.id === id ? updated : item)) })
+  await putItem('openingErrors', id, updated)
 }
 
 export async function exportData(): Promise<void> {

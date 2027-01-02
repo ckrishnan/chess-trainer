@@ -1,6 +1,13 @@
 import { useSyncExternalStore } from 'react'
 import { emptyProgress, type ScanProgress } from '../analysis/scanner'
-import { DEFAULT_SETTINGS, type Blunder, type Endgame, type GameRecord, type ScanSettings } from '../analysis/types'
+import {
+  DEFAULT_SETTINGS,
+  type Blunder,
+  type Endgame,
+  type GameRecord,
+  type OpeningError,
+  type ScanSettings,
+} from '../analysis/types'
 
 export interface AppState {
   ready: boolean
@@ -11,6 +18,7 @@ export interface AppState {
   games: GameRecord[]
   blunders: Blunder[]
   endgames: Endgame[]
+  openingErrors: OpeningError[]
   scan: ScanProgress
   engine: 'idle' | 'loading' | 'ready' | 'error'
   engineError?: string
@@ -59,6 +67,7 @@ let state: AppState = {
   games: [],
   blunders: [],
   endgames: [],
+  openingErrors: [],
   scan: emptyProgress(),
   engine: 'idle',
 }

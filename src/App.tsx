@@ -2,16 +2,18 @@ import { useEffect, useState } from 'react'
 import { BlundersPanel } from './components/BlundersPanel'
 import { InstallBanner } from './components/InstallBanner'
 import { EndgamesPanel } from './components/EndgamesPanel'
+import { OpeningsPanel } from './components/OpeningsPanel'
 import { ScanPanel } from './components/ScanPanel'
 import { SettingsPanel } from './components/SettingsPanel'
 import { initApp } from './state/actions'
 import { useAppState } from './state/store'
 
-type Tab = 'scan' | 'blunders' | 'endgames' | 'settings'
+type Tab = 'scan' | 'blunders' | 'endgames' | 'openings' | 'settings'
 
 const TABS: { id: Tab; label: string }[] = [
   { id: 'scan', label: 'Scan' },
   { id: 'blunders', label: 'Blunders' },
+  { id: 'openings', label: 'Openings' },
   { id: 'endgames', label: 'Endgames' },
   { id: 'settings', label: 'Settings' },
 ]
@@ -31,6 +33,7 @@ export default function App() {
   const counts: Record<Tab, number> = {
     scan: 0,
     blunders: state.blunders.length,
+    openings: state.openingErrors.length,
     endgames: state.endgames.length,
     settings: 0,
   }
@@ -48,6 +51,7 @@ export default function App() {
       <main>
         {tab === 'scan' && <ScanPanel />}
         {tab === 'blunders' && <BlundersPanel />}
+        {tab === 'openings' && <OpeningsPanel />}
         {tab === 'endgames' && <EndgamesPanel />}
         {tab === 'settings' && <SettingsPanel />}
       </main>

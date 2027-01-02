@@ -19,8 +19,12 @@ Built for a family pool of chess.com accounts:
    **+1.5 or more** and your single move dropped you to **−1.5 or worse**.
 2. **Flags endgames you threw away** — positions with no queens, at least one pawn and at most one piece
    (rook, bishop or knight) per side, where you were winning, but you lost the game.
-3. **Filter by colour** — All / White / Black, everywhere.
-4. **Blunder trainer** — the position before your mistake. Play a move and the engine tells you whether you kept the
+3. **Flags opening errors** — inside the **first 8 moves** you were up at least **+1.5**, and one move handed the
+   advantage straight back (down to 0.0 or worse). The card shows the opening name, the line that led there and the
+   move you played vs the best move, which makes it easy to see which opening lines need prep. Analysis from older
+   versions is re-run on the next scan to pick these up (cached engine evaluations are reused).
+4. **Filter by colour** — All / White / Black, everywhere.
+5. **Blunder trainer** — the position before your mistake. Play a move and the engine tells you whether you kept the
    win; a wrong move costs one of **three attempts** and shows the damage: the position after your move with the
    opponent's best answer marked by a red arrow ("Black answers Qxe6"), then **Try again** hands the puzzle back. Once
    you solve it your piece **stays on the square you chose** and the continuation plays on from there; if you run out
@@ -38,10 +42,12 @@ Built for a family pool of chess.com accounts:
    phone, press *Draw arrows* and tap the start then the end square (tap an arrow again to remove it, *Clear arrows*
    wipes them). Your arrows are amber, the engine's best move is cyan, and everything clears when the position
    changes.
-5. **Endgame trainer** — play the winning endgame against the engine at a chosen strength,
-   **800–2000 Elo in 100 Elo steps**, with hints, take-backs and a **live evaluation bar** (re-searched at 20 000
-   nodes whenever it is your turn).
-6. **Every game links back to chess.com** so you can open the original game.
+6. **Opening trainer** — the opening error position is played out against the engine with exactly the same UX as
+   the endgame trainer below.
+7. **Endgame trainer** — play the winning endgame against the engine at a chosen strength,
+   **800–2000 Elo in 100 Elo steps**, with hints, take-backs, restart and a **live evaluation bar** (re-searched at
+   20 000 nodes whenever it is your turn). The opening drill shares the same component, so it behaves identically.
+8. **Every game links back to chess.com** so you can open the original game.
 
 ## How it works
 
@@ -57,7 +63,8 @@ chess.com public API  →  parse PGN (chess.js)  →  Stockfish WASM (worker)  �
 | Screen | Every position where it is **your** turn is searched at **5,000 nodes**. Cached per `fen|nodes`. |
 | Verify | Only positions where you were +1.5 go deeper: the position before and after your move at **50,000 nodes**. A blunder is kept when the before position is ≥ +1.5 for you **and** the after position is ≤ −1.5. |
 | Endgame rule | No queens, ≥ 1 pawn on the board, ≤ 1 non-pawn piece per side. The first position in such an endgame where you were ≥ +1.5 is stored if the game was a loss. |
-| Cache | IndexedDB, keyed by game URL and `fen|nodes`, tagged with the engine and the settings used. Only new games (or games affected by a settings change) are re-analysed. |
+| Opening rule | Inside the first 8 full moves (`OPENING_MOVES`), a move that started at ≥ +1.5 for you and left you at ≤ 0.0. Verified before/after at verification depth like a blunder; the first such move in a game is kept, with its opening name and SAN line. |
+| Cache | IndexedDB, keyed by game URL and `fen|nodes`, tagged with the engine, the settings and the analysis version. New games, games affected by a settings change, and games analysed before opening errors existed (version bump) are re-analysed; cached positions are reused. |
 | Progress | A cancelled scan resumes where it stopped — results are written game by game. |
 
 **Measured speed** (single-threaded Stockfish 19 Lite WASM, laptop):
@@ -162,7 +169,8 @@ src/analysis/      chesscom.ts  pgn.ts  material.ts  uci.ts  engine.ts  strength
                    scan.ts (blunder/endgame rules)  scanner.ts (fetch + cache orchestration)
                    cache.ts (IndexedDB, export/import)  types.ts
 src/state/         store.ts (tiny store + prefs)  actions.ts (scan, drill progress, import/export)
-src/components/    Board.tsx  ScanPanel  BlundersPanel  BlunderDrill  EndgamesPanel  EndgameDrill  SettingsPanel
+src/components/    Board.tsx  ScanPanel  BlundersPanel  BlunderDrill  OpeningsPanel  OpeningErrorDrill
+                   EndgamesPanel  EndgameDrill  PositionDrill (shared vs-engine drill)  GameMeta  SettingsPanel
 src/test/          vitest suites for the rules, UCI parsing, PGN and cache merge
 scripts/           make-seed.mjs
 ```
@@ -182,4 +190,5 @@ scripts/           make-seed.mjs
 * A stalemate or draw from a winning position is not counted as a blunder (the move must hand the advantage to the
   opponent). Lower the flip threshold to 0 to include draws.
 * The endgame trainer auto-promotes to a queen.
-* The seed cache has no PGNs, so re-analysing a seed game with different settings needs a fresh scan.
+* Only the first throwaway advantage inside a game's opening is kept as an opening error.
+* The seed cache has no PGNs, so re-analysing a seed game with different settings (or to pick up opening errors) needs a fresh scan.

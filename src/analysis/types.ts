@@ -27,6 +27,8 @@ export interface AnalysisStamp {
   verifyNodes: number
   winThreshold: number
   flipThreshold: number
+  /** Bumped when the analysis starts producing new kinds of findings. */
+  version?: number
   at: number
 }
 
@@ -87,6 +89,46 @@ export interface Endgame {
   converted: number
   lastAt?: number
 }
+
+/**
+ * An advantage gained in the opening that was given back with one move:
+ * the user was at least `winThreshold` up inside the first `OPENING_MOVES`
+ * moves and the move dropped them to equality or worse.
+ */
+export interface OpeningError {
+  /** `${gameUrl}#opening` */
+  id: string
+  username: string
+  gameUrl: string
+  color: Color
+  /** Position before the bad move, with the user to move and holding the advantage. */
+  fen: string
+  ply: number
+  moveNumber: number
+  /** Centipawns from the user's point of view, before and after the bad move. */
+  cp: number
+  cpAfter: number
+  played: { uci: string; san: string }
+  best: { uci: string; san: string }
+  /** SAN moves played before the bad move, e.g. "1. e4 e5 2. Nf3". */
+  line: string
+  /** Opening name taken from the game's ECO url, when there is one. */
+  opening?: string
+  pv: string[]
+  depthBefore: number
+  depthAfter: number
+  opponent: string
+  opponentRating?: number
+  timeClass: TimeClass
+  playedAt: number
+  result: GameResult
+  attempts: number
+  solved: number
+  lastAt?: number
+}
+
+/** Full moves counted as the opening for opening-error detection. */
+export const OPENING_MOVES = 8
 
 export interface ScanSettings {
   screenNodes: number

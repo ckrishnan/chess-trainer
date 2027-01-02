@@ -15,5 +15,5 @@ data.note = 'Pre-analysed family cache. PGNs are stripped; scan on a device to r
 mkdirSync(dirname(output), { recursive: true })
 writeFileSync(output, JSON.stringify(data))
 console.log(
-  `wrote ${output}: ${data.games.length} games, ${data.blunders.length} blunders, ${data.endgames.length} endgames`,
+  `wrote ${output}: ${data.games.length} games, ${data.blunders.length} blunders, ${(data.openingErrors ?? []).length} opening errors, ${data.endgames.length} endgames`,
 )

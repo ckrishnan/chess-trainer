@@ -227,7 +227,7 @@ a {
 
 .stats {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
   gap: 8px;
   text-align: center;
 }
@@ -436,7 +436,7 @@ a {
   left: 0;
   right: 0;
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   background: #0d1728;
   border-top: 1px solid #1e293b;
   padding-bottom: env(safe-area-inset-bottom);

@@ -11,7 +11,7 @@ import {
 import { fetchRecentGames } from './chesscom'
 import { ENGINE_ID, type StockfishEngine } from './engine'
 import { analysisStamp, analyzeGame, needsAnalysis, type Evaluator } from './scan'
-import type { Blunder, Endgame, GameRecord, PositionEval, ScanSettings } from './types'
+import type { Blunder, Endgame, GameRecord, OpeningError, PositionEval, ScanSettings } from './types'
 
 export interface ScanProgress {
   phase: 'idle' | 'fetching' | 'analyzing' | 'done' | 'cancelled' | 'error'
@@ -22,12 +22,22 @@ export interface ScanProgress {
   positions: number
   blunders: number
   endgames: number
+  openingErrors: number
   startedAt?: number
   finishedAt?: number
 }
 
 export function emptyProgress(): ScanProgress {
-  return { phase: 'idle', gamesFound: 0, gamesTotal: 0, gamesDone: 0, positions: 0, blunders: 0, endgames: 0 }
+  return {
+    phase: 'idle',
+    gamesFound: 0,
+    gamesTotal: 0,
+    gamesDone: 0,
+    positions: 0,
+    blunders: 0,
+    endgames: 0,
+    openingErrors: 0,
+  }
 }
 
 class ScanCancelled extends Error {}
@@ -129,17 +139,20 @@ export async function runScan(args: ScanArgs): Promise<ScanProgress> {
     })
     check()
 
-    const [storedGames, storedBlunders, storedEndgames] = await Promise.all([
+    const [storedGames, storedBlunders, storedEndgames, storedOpeningErrors] = await Promise.all([
       getAll<GameRecord>('games'),
       getAll<Blunder>('blunders'),
       getAll<Endgame>('endgames'),
+      getAll<OpeningError>('openingErrors'),
     ])
     const gameMap = new Map(storedGames.map((game) => [game.url, game]))
     const blunderMap = new Map(storedBlunders.map((blunder) => [blunder.id, blunder]))
     const endgameMap = new Map(storedEndgames.map((endgame) => [endgame.id, endgame]))
+    const openingErrorMap = new Map(storedOpeningErrors.map((error) => [error.id, error]))
     const owner = username.trim().toLowerCase()
     const ownedBlunders = () => [...blunderMap.values()].filter((b) => b.username === owner).length
     const ownedEndgames = () => [...endgameMap.values()].filter((e) => e.username === owner).length
+    const ownedOpeningErrors = () => [...openingErrorMap.values()].filter((e) => e.username === owner).length
 
     // The API returns fresh game objects without our analysis stamp, so carry the
     // stored stamp over to keep rescans from re-analysing everything.
@@ -155,6 +168,7 @@ export async function runScan(args: ScanArgs): Promise<ScanProgress> {
       gamesDone: 0,
       blunders: ownedBlunders(),
       endgames: ownedEndgames(),
+      openingErrors: ownedOpeningErrors(),
       message: pending.length === 0 ? 'Everything is already analysed' : undefined,
     }
     emit(true)
@@ -167,7 +181,7 @@ export async function runScan(args: ScanArgs): Promise<ScanProgress> {
 
     for (const game of pending) {
       check()
-      const { blunders, endgames } = await analyzeGame(game, evaluate, settings, {
+      const { blunders, endgames, openingErrors } = await analyzeGame(game, evaluate, settings, {
         check,
         onPosition: () => {
           state.positions++
@@ -187,9 +201,16 @@ export async function runScan(args: ScanArgs): Promise<ScanProgress> {
           ? { ...endgame, attempts: existing.attempts, converted: existing.converted, lastAt: existing.lastAt }
           : endgame
       })
+      const keptOpeningErrors = openingErrors.map((error) => {
+        const existing = openingErrorMap.get(error.id)
+        return existing
+          ? { ...error, attempts: existing.attempts, solved: existing.solved, lastAt: existing.lastAt }
+          : error
+      })
 
       await deleteByPrefix('blunders', `${game.url}#`)
       await deleteByPrefix('endgames', `${game.url}#`)
+      await deleteByPrefix('openingErrors', `${game.url}#`)
       await putMany(
         'blunders',
         keptBlunders.map((blunder) => [blunder.id, blunder]),
@@ -198,18 +219,24 @@ export async function runScan(args: ScanArgs): Promise<ScanProgress> {
         'endgames',
         keptEndgames.map((endgame) => [endgame.id, endgame]),
       )
+      await putMany(
+        'openingErrors',
+        keptOpeningErrors.map((error) => [error.id, error]),
+      )
 
       const analyzed: GameRecord = { ...game, analyzed: analysisStamp(ENGINE_ID, settings) }
       await putItem('games', analyzed.url, analyzed)
       gameMap.set(analyzed.url, analyzed)
       for (const blunder of keptBlunders) blunderMap.set(blunder.id, blunder)
       for (const endgame of keptEndgames) endgameMap.set(endgame.id, endgame)
+      for (const error of keptOpeningErrors) openingErrorMap.set(error.id, error)
 
       state = {
         ...state,
         gamesDone: state.gamesDone + 1,
         blunders: ownedBlunders(),
         endgames: ownedEndgames(),
+        openingErrors: ownedOpeningErrors(),
       }
       emit()
     }

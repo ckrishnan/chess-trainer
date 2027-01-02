@@ -6,6 +6,9 @@ import { DEFAULT_SETTINGS, formatCp, toWhitePov, type GameRecord, type PositionE
 const BLUNDER_PGN = '[White "me"]\n[Black "rival"]\n[Result "0-1"]\n\n1. e4 e5 2. Qh5 Nc6 3. Bc4 g6 0-1'
 const ENDGAME_PGN =
   '[White "me"]\n[Black "rival"]\n[Result "0-1"]\n[SetUp "1"]\n[FEN "8/8/4k3/4p3/4P3/4K3/8/6R1 w - - 0 1"]\n\n1. Rg8 Ke7 2. Rd8 Ke6 3. Rb8 Kf7 4. Ke2 Ke7 0-1'
+const OPENING_PGN = '[White "me"]\n[Black "rival"]\n[Result "0-1"]\n\n1. e4 e5 2. Nf3 Nc6 3. Bc4 Bc5 0-1'
+const LONG_OPENING_PGN =
+  '[White "me"]\n[Black "rival"]\n[Result "0-1"]\n\n1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 4. Ba4 Nf6 5. O-O Be7 6. Re1 b5 7. Bb3 d6 8. c3 O-O 9. h3 Nd4 0-1'
 
 function makeGame(pgn: string, overrides: Partial<GameRecord> = {}): GameRecord {
   return {
@@ -125,6 +128,76 @@ describe('analyzeGame', () => {
   })
 })
 
+describe('analyzeGame opening errors', () => {
+  it('flags an opening advantage thrown away inside the first 8 moves', async () => {
+    const game = makeGame(OPENING_PGN, { eco: 'https://www.chess.com/openings/Italian-Game-Giuoco-Piano' })
+    const parsed = parsePgn(OPENING_PGN)
+    const table: Record<string, { cp: number; bestMove?: string }> = {
+      [parsed.moves[0].fenBefore]: { cp: 0 },
+      [parsed.moves[2].fenBefore]: { cp: 200, bestMove: 'f1c4' },
+      [parsed.moves[2].fenAfter]: { cp: 20 },
+      [parsed.moves[4].fenBefore]: { cp: 0 },
+    }
+    const { blunders, openingErrors } = await analyzeGame(game, tableEvaluator(table), DEFAULT_SETTINGS)
+
+    expect(blunders).toHaveLength(0)
+    expect(openingErrors).toHaveLength(1)
+    const error = openingErrors[0]
+    expect(error.id).toBe(`${game.url}#opening`)
+    expect(error.fen).toBe(parsed.moves[2].fenBefore)
+    expect(error.ply).toBe(2)
+    expect(error.moveNumber).toBe(2)
+    expect(error.cp).toBe(200)
+    expect(error.cpAfter).toBe(-20)
+    expect(error.played).toEqual({ uci: 'g1f3', san: 'Nf3' })
+    expect(error.best).toEqual({ uci: 'f1c4', san: 'Bc4' })
+    expect(error.line).toBe('1. e4 e5')
+    expect(error.opening).toBe('Italian Game Giuoco Piano')
+    expect(error.color).toBe('white')
+    expect(error.opponent).toBe('rival')
+  })
+
+  it('does not flag when the advantage is kept', async () => {
+    const game = makeGame(OPENING_PGN)
+    const parsed = parsePgn(OPENING_PGN)
+    const table: Record<string, { cp: number; bestMove?: string }> = {
+      [parsed.moves[0].fenBefore]: { cp: 0 },
+      [parsed.moves[2].fenBefore]: { cp: 200, bestMove: 'f1c4' },
+      [parsed.moves[2].fenAfter]: { cp: -100 },
+      [parsed.moves[4].fenBefore]: { cp: 0 },
+    }
+    const { openingErrors } = await analyzeGame(game, tableEvaluator(table), DEFAULT_SETTINGS)
+    expect(openingErrors).toHaveLength(0)
+  })
+
+  it('does not flag mistakes after move 8', async () => {
+    const game = makeGame(LONG_OPENING_PGN)
+    const parsed = parsePgn(LONG_OPENING_PGN)
+    const table: Record<string, { cp: number; bestMove?: string }> = {
+      [parsed.moves[16].fenBefore]: { cp: 200, bestMove: 'd2d4' },
+      [parsed.moves[16].fenAfter]: { cp: 0 },
+    }
+    const { openingErrors } = await analyzeGame(game, tableEvaluator(table), DEFAULT_SETTINGS)
+    expect(openingErrors).toHaveLength(0)
+  })
+
+  it('tracks black opening errors from black’s point of view', async () => {
+    const game = makeGame(OPENING_PGN, { userColor: 'black', white: 'rival', black: 'me' })
+    const parsed = parsePgn(OPENING_PGN)
+    const table: Record<string, { cp: number; bestMove?: string }> = {
+      [parsed.moves[1].fenBefore]: { cp: 200, bestMove: 'b8c6' },
+      [parsed.moves[1].fenAfter]: { cp: 0 },
+      [parsed.moves[3].fenBefore]: { cp: 0 },
+      [parsed.moves[5].fenBefore]: { cp: 0 },
+    }
+    const { openingErrors } = await analyzeGame(game, tableEvaluator(table), DEFAULT_SETTINGS)
+    expect(openingErrors).toHaveLength(1)
+    expect(openingErrors[0].color).toBe('black')
+    expect(openingErrors[0].ply).toBe(1)
+    expect(openingErrors[0].played).toEqual({ uci: 'e7e5', san: 'e5' })
+  })
+})
+
 describe('evaluation display', () => {
   it('always reads from White’s point of view', () => {
     // A 2.5 advantage for Black is shown as −2.5, for White as +2.5.
@@ -142,5 +215,11 @@ describe('needsAnalysis', () => {
     expect(needsAnalysis(game, 'sf', { ...DEFAULT_SETTINGS, winThreshold: 300 })).toBe(true)
     expect(needsAnalysis(game, 'sf', { ...DEFAULT_SETTINGS, verifyNodes: 100000 })).toBe(true)
     expect(needsAnalysis(makeGame(BLUNDER_PGN), 'sf', DEFAULT_SETTINGS)).toBe(true)
+  })
+
+  it('re-runs analysis made before opening errors were detected', () => {
+    const oldStamp = { ...analysisStamp('sf', DEFAULT_SETTINGS, 1), version: undefined }
+    const game = makeGame(BLUNDER_PGN, { analyzed: oldStamp })
+    expect(needsAnalysis(game, 'sf', DEFAULT_SETTINGS)).toBe(true)
   })
 })

@@ -85,6 +85,12 @@ export function moveLabels(fen: string, count: number): string[] {
   return labels
 }
 
+/** Joins SAN moves into a numbered line, e.g. "1. e4 e5 2. Nf3". */
+export function formatLine(fen: string, moves: string[]): string {
+  const labels = moveLabels(fen, moves.length)
+  return moves.map((san, i) => (labels[i] ? `${labels[i]} ${san}` : san)).join(' ')
+}
+
 /** SAN of a UCI move in a position; falls back to the UCI string if it is illegal. */
 export function uciToSan(fen: string, uci: string): string {
   return playUci(fen, uci)?.san ?? uci
